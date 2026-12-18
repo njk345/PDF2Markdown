@@ -6,12 +6,14 @@ Turn PDF links into clean, structured Markdown that LLMs and RAG pipelines can a
 
 Most PDF extractors dump raw text: columns mixed together, page headers repeated on every page, tables flattened into word soup. This Actor rebuilds the document's structure:
 
-- **Real headings** (`#`, `##`, `###`) detected from font size and weight, so chunkers and LLMs can see the sections.
+- **Real headings** (`#`, `##`, `###`) detected from font size and weight and ranked across the document, so chunkers and LLMs can see the sections. Mixed documents (a letter in large type before pages of small-print financials) keep their paragraphs as paragraphs.
 - **Two-column layouts read in the right order** (left column, then right), as in research papers and reports.
 - **Running headers, footers and page numbers removed**, so they don't pollute every chunk.
-- **Ruled tables as Markdown and as JSON rows**, including tables whose rows aren't separated by lines.
-- **Lists kept as lists**, with words that were hyphenated across lines joined back together.
-- **OCR for scanned pages** (Tesseract), switched on automatically only for image pages with no text layer.
+- **Tables as Markdown and as JSON rows**: ruled tables, and borderless tables found from how the columns line up (financial statements, academic tables). `$` signs and closing brackets are kept with their numbers, and headers split over two rows (`2023` over `Amount` and `%`) are joined.
+- **Figures don't leak into the text**: axis labels, tick numbers and diagram labels are dropped, captions kept, and plots are never mistaken for tables.
+- **Math that reads right**: symbols stay on their line, and superscripts and subscripts are marked (`10^20`, `d_model`).
+- **Lists kept as lists**, with words that were hyphenated across lines joined back together (while real hyphens, as in `English-to-German`, stay). Table-of-contents dot leaders are cleaned up.
+- **OCR for scanned pages** (Tesseract), switched on automatically only for image pages with no text layer. Scans are straightened and despeckled first, and OCR'd pages get the same headings, tables and header/footer cleanup as text pages.
 - **RAG-ready chunks** that follow sections, carry their heading path and page numbers, and split long tables by row with the header repeated.
 - **Spending limits respected**: set a max cost per run and the Actor stops cleanly before going over it.
 
@@ -103,8 +105,8 @@ It also works as a tool for AI agents through Apify's MCP server: an agent hands
 
 ## Good to know
 
-- **Tables without ruling lines** come out as text lines, not Markdown tables.
-- **OCR returns text, not tables**: a scanned table is read as text.
-- **Math formulas** come out as plain text.
+- **Complex tables** (merged cells, nested brackets, tables inside figures) can come out with cells shifted or merged.
+- **Math formulas** come out as plain text with `^` and `_` marks, not LaTeX.
+- **Dot leaders on scans** (a scanned table of contents) can confuse OCR.
 - **Password-protected PDFs** are skipped (free).
 - Only PDFs: for Word, PowerPoint or web pages use a converter built for those formats.
