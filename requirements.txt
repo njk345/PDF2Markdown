@@ -4,3 +4,4 @@ pdfplumber>=0.11.10,<0.12
 pypdfium2>=4.30
 pytesseract>=0.3.13
 Pillow>=10.0
+numpy>=1.26

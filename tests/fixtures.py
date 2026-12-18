@@ -151,3 +151,145 @@ def build_all(out_dir: str) -> dict:
         f.write(b"%PDF-1.4\nthis is not really a pdf\n")
     paths["garbage"] = os.path.join(out_dir, "garbage.pdf")
     return paths
+
+
+# --------------------------------------------------------------------------- #
+# Layouts that real documents throw at the extractor (see tests/test_quality.py)
+# --------------------------------------------------------------------------- #
+LETTER = ("Dear shareholders, this letter is set in a larger type than the financial pages that "
+          "follow it, and every paragraph here is ordinary body text rather than a heading. ") * 3
+SMALL = ("The notes to the financial statements are set in small type and run for many pages, so "
+         "this size dominates the document as a whole even though the letter is larger. ") * 6
+
+
+def make_mixed_sizes(path: str) -> None:
+    """A 12pt letter followed by pages of 8pt notes, like an annual report with its 10-K."""
+    c = canvas.Canvas(path, pagesize=letter)
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(72, H - 90, "Letter to Shareholders")
+    y = H - 130
+    for _ in range(3):
+        y = _para(c, LETTER, 72, y, W - 144, size=12, leading=15)
+    c.showPage()
+    for _ in range(3):
+        y = H - 90
+        for _ in range(6):
+            y = _para(c, SMALL, 72, y, W - 144, size=8, leading=10)
+        c.showPage()
+    c.save()
+
+
+def make_layouts(path: str) -> None:
+    c = canvas.Canvas(path, pagesize=letter)
+
+    # Page 1: a borderless financial table ($ in its own column, header over two rows)
+    c.setFont("Helvetica-Bold", 15)
+    c.drawString(72, H - 90, "Underwriting Results")
+    c.setFont("Helvetica", 10)
+    top = H - 130
+    c.drawString(300, top, "2023")
+    c.drawString(420, top, "2022")
+    c.drawString(290, top - 14, "Amount")
+    c.drawString(360, top - 14, "%")
+    c.drawString(410, top - 14, "Amount")
+    c.drawString(480, top - 14, "%")
+    data = [("Premiums written", "$", "22,360", "", "$", "16,962", ""),
+            ("Premiums earned", "$", "21,938", "100.0", "$", "16,040", "100.0"),
+            ("Losses and expenses", "", "12,664", "57.7", "", "10,605", "66.1"),
+            ("Underwriting earnings", "$", "3,508", "", "$", "(237)", "")]
+    for i, (label, s1, a1, p1, s2, a2, p2) in enumerate(data):
+        y = top - 34 - i * 14
+        c.drawString(72, y, label)
+        c.drawString(280, y, s1)
+        c.drawRightString(330, y, a1)
+        c.drawRightString(375, y, p1)
+        c.drawString(400, y, s2)
+        c.drawRightString(450, y, a2)
+        c.drawRightString(495, y, p2)
+    _para(c, "Premiums written rose in 2023 on new property business and higher rates.", 72, top - 110, W - 144)
+
+    # A table of contents with dot leaders
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(72, H - 330, "Contents")
+    c.setFont("Helvetica", 10)
+    for i, (title, page) in enumerate([("Chairman's Letter", "3"), ("Risk Factors", "K-25"), ("Financial Statements", "K-66")]):
+        y = H - 355 - i * 16
+        c.drawString(72, y, title)
+        dots_from = 72 + stringWidth(title, "Helvetica", 10) + 6
+        c.drawString(dots_from, y, " ." * int((470 - dots_from) / stringWidth(" .", "Helvetica", 10)))
+        c.drawRightString(520, y, page)
+
+    # Superscripts and a word hyphenated at a line break
+    c.setFont("Helvetica", 11)
+    y = H - 450
+    c.drawString(72, y, "Training cost was 3.3")
+    x = 72 + stringWidth("Training cost was 3.3 ", "Helvetica", 11)
+    c.drawString(x, y, "\u00b7 10")
+    x += stringWidth("\u00b7 10", "Helvetica", 11)
+    c.setFont("Helvetica", 7)
+    c.drawString(x, y + 4, "18")
+    c.setFont("Helvetica", 11)
+    c.drawString(x + stringWidth("18", "Helvetica", 7) + 3, y, "FLOPs on the English-")
+    c.drawString(72, y - 14, "to-German task, which is lower than the cost to train any earlier model we tried.")
+    c.showPage()
+
+    # Page 2: a vector plot (axes, curves, tick labels, legend) beside a text column
+    c.setFont("Helvetica", 10)
+    px, py, pw, ph = 72, H - 300, 200, 150
+    c.rect(px, py, pw, ph)
+    for k in range(6):
+        c.drawString(px + k * 38, py - 12, str(k * 10))
+        c.drawRightString(px - 4, py + k * 28, str(k * 20))
+    path_ = c.beginPath()
+    path_.moveTo(px, py + 10)
+    path_.curveTo(px + 60, py + 120, px + 120, py + 40, px + pw, py + 130)
+    c.drawPath(path_, stroke=1, fill=0)
+    path_ = c.beginPath()
+    path_.moveTo(px, py + 5)
+    path_.curveTo(px + 70, py + 60, px + 130, py + 20, px + pw, py + 70)
+    c.drawPath(path_, stroke=1, fill=0)
+    c.drawString(px + 120, py + 135, "plain-34")
+    c.drawString(px + 120, py + 75, "ResNet-34")
+    c.drawString(px + 80, py - 26, "iter. (1e4)")
+    c.drawString(px, py - 44, "Figure 1. Training error of plain and residual networks.")
+    col = ("RIGHTTEXT The right column carries on with the discussion of the experiment while "
+           "the figure sits in the left column beside it. ") * 4
+    _para(c, col, 310, H - 150, W - 310 - 72, size=10, leading=13)
+    c.showPage()
+    c.save()
+
+
+def make_scanned_table(path: str) -> None:
+    """A tilted scan of a table with a page number, as a photocopier would produce."""
+    img = Image.new("L", (1700, 2200), 255)
+    draw = ImageDraw.Draw(img)
+    big = ImageFont.truetype(os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf"), 56)
+    body = ImageFont.truetype(os.path.join(FONT_DIR, "DejaVuSans.ttf"), 34)
+    draw.text((150, 150), "Quarterly Sales", font=big, fill=0)
+    rows = [("Region", "Spring", "Summer", "Autumn"), ("North", "1,200", "1,350", "1,410"),
+            ("South", "980", "1,020", "1,105"), ("West", "2,310", "2,280", "2,465"),
+            ("East", "1,640", "1,700", "1,820")]
+    for i, row in enumerate(rows):
+        y = 330 + i * 70
+        draw.text((150, y), row[0], font=body, fill=0)
+        for j, cell in enumerate(row[1:]):
+            draw.text((700 + j * 300, y), cell, font=body, fill=0)
+    draw.text((150, 760), "Sales grew in every region during the third quarter of the year.", font=body, fill=0)
+    draw.text((830, 2080), "7", font=body, fill=0)
+    img = img.rotate(1.2, resample=Image.BICUBIC, fillcolor=255)
+    img_path = path + ".png"
+    img.save(img_path)
+    c = canvas.Canvas(path, pagesize=letter)
+    c.drawImage(img_path, 0, 0, width=W, height=H)
+    c.showPage()
+    c.save()
+    os.remove(img_path)
+
+
+def build_quality(out_dir: str) -> dict:
+    os.makedirs(out_dir, exist_ok=True)
+    paths = {name: os.path.join(out_dir, f"{name}.pdf") for name in ("mixed", "layouts", "scanned_table")}
+    make_mixed_sizes(paths["mixed"])
+    make_layouts(paths["layouts"])
+    make_scanned_table(paths["scanned_table"])
+    return paths
