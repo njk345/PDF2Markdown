@@ -1,0 +1,96 @@
+{
+  "title": "PDF to Markdown Pro input",
+  "description": "Paste PDF links, pick an output mode, and run. You only pay for pages that convert.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "urls": {
+      "title": "PDF URLs",
+      "type": "array",
+      "description": "Direct PDF links: public URLs, presigned S3/GCS links or Apify key-value store record URLs.",
+      "editor": "stringList",
+      "prefill": ["https://arxiv.org/pdf/1706.03762"]
+    },
+    "outputMode": {
+      "title": "Output mode",
+      "type": "string",
+      "description": "pages: one row per page. document: one row per PDF. chunks: ready-to-embed RAG chunks with heading paths and page numbers.",
+      "editor": "select",
+      "enum": ["pages", "document", "chunks"],
+      "enumTitles": ["One row per page", "One row per PDF", "RAG chunks"],
+      "default": "pages",
+      "prefill": "pages"
+    },
+    "ocr": {
+      "title": "OCR",
+      "type": "string",
+      "description": "auto: OCR only scanned pages with no text layer. off: never OCR. force: OCR every page (for PDFs whose text layer is garbage). OCR pages cost more.",
+      "editor": "select",
+      "enum": ["auto", "off", "force"],
+      "enumTitles": ["Auto (scanned pages only)", "Off", "Force (every page)"],
+      "default": "auto"
+    },
+    "ocrLanguages": {
+      "title": "OCR languages",
+      "type": "string",
+      "description": "Tesseract language codes joined with +, e.g. eng+fra. Included: eng, spa, fra, deu, ita, por.",
+      "editor": "textfield",
+      "default": "eng"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "string",
+      "description": "Page selection applied to every PDF, e.g. 1-3, 7, 10-. Leave empty for all pages.",
+      "editor": "textfield",
+      "prefill": "1-10"
+    },
+    "maxPagesPerPdf": {
+      "title": "Max pages per PDF",
+      "type": "integer",
+      "description": "Caps how many pages of one document are converted (and paid for).",
+      "minimum": 1,
+      "default": 300
+    },
+    "includeTablesJson": {
+      "title": "Include tables as JSON",
+      "type": "boolean",
+      "description": "Also return each detected table as rows of cells, next to the Markdown.",
+      "default": true
+    },
+    "chunkSize": {
+      "title": "Chunk size (tokens)",
+      "type": "integer",
+      "description": "Approximate chunk length in tokens. Used in chunks mode only.",
+      "minimum": 50,
+      "default": 800,
+      "prefill": 800,
+      "sectionCaption": "RAG chunks"
+    },
+    "chunkOverlap": {
+      "title": "Chunk overlap (tokens)",
+      "type": "integer",
+      "description": "Approximate overlap between consecutive chunks in tokens. Used in chunks mode only.",
+      "minimum": 0,
+      "default": 100
+    },
+    "maxFileSizeMb": {
+      "title": "Max file size (MB)",
+      "type": "integer",
+      "description": "PDFs larger than this are skipped for free with errorCode TOO_LARGE.",
+      "minimum": 1,
+      "default": 100,
+      "prefill": 100,
+      "sectionCaption": "Advanced"
+    },
+    "maxConcurrency": {
+      "title": "Max parallel PDFs",
+      "type": "integer",
+      "description": "How many PDFs to convert at once. 0 picks automatically from the run's memory (about one per 2 GB). Capped at 16.",
+      "minimum": 0,
+      "maximum": 16,
+      "default": 0,
+      "prefill": 0
+    }
+  },
+  "required": ["urls"]
+}
