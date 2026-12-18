@@ -47,6 +47,8 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. No platfor
 | `maxPagesPerPdf` | Caps what one long document can cost (default 300). |
 | `includeTablesJson` | Also return each table as rows (default on). |
 | `chunkSize` / `chunkOverlap` | Chunk length and overlap in approximate tokens (chunks mode). |
+| `maxFileSizeMb` | Skips PDFs larger than this, free of charge, with `errorCode` `TOO_LARGE` (default 100). |
+| `maxConcurrency` | How many PDFs to convert at once. `0` (default) picks automatically from the run's memory, about one per 2 GB; the cap is 16. |
 
 ## Output
 

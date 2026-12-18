@@ -16,7 +16,7 @@ Everything in this folder is ready to push to Apify. Allow about an hour for the
 You need Python 3.11+ and Tesseract (`brew install tesseract` on a Mac).
 
 ```bash
-cd pdf-to-markdown-pro
+cd PDF2Markdown                    # the folder you cloned this repo into
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest reportlab pypdf
 python -m pytest -q tests          # 17 tests, all should pass
@@ -58,7 +58,7 @@ Pricing changes take effect after a notice period, so pick prices you're comfort
 
 ## 5. Run settings
 
-In the Actor's settings, set the default memory to **2048 MB** and the timeout to **3600 seconds**. Apify gives about one CPU core per 4 GB of memory, so bigger batches run faster with more memory. The Actor uses about one worker per 2 GB.
+`.actor/actor.json` already sets the default memory to **2048 MB** and the timeout to **3600 seconds**. Check they came through in the Actor's settings after the first push. Apify gives about one CPU core per 4 GB of memory, so bigger batches run faster with more memory. The Actor uses about one worker per 2 GB.
 
 ## 6. Publish to the Store
 
