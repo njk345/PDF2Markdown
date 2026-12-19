@@ -19,7 +19,7 @@ You need Python 3.11+ and Tesseract (`brew install tesseract` on a Mac).
 cd PDF2Markdown                    # the folder you cloned this repo into
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest reportlab pypdf
-python -m pytest -q tests          # 17 tests, all should pass
+python -m pytest -q tests          # 26 tests, all should pass
 ```
 
 Try a real run locally, with the pay-per-event charging simulated:
