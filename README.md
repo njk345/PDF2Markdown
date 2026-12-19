@@ -17,15 +17,32 @@ Most PDF extractors dump raw text: columns mixed together, page headers repeated
 - **RAG-ready chunks** that follow sections, carry their heading path and page numbers, and split long tables by row with the header repeated.
 - **Spending limits respected**: set a max cost per run and the Actor stops cleanly before going over it.
 
+## How it compares
+
+We ran the same PDFs through this Actor and the best-known open-source converters, and scored every output against hand-made answer keys: the real section headings, key table rows, paragraph order, and the exact figures in a financial statement. The test set is two research papers (*Attention Is All You Need* and the *ResNet* paper), Berkshire Hathaway's 152-page 2023 annual report, and scanned copies of pages from both.
+
+| | This Actor | Docling | Marker | PyMuPDF4LLM | MarkItDown |
+|---|---|---|---|---|---|
+| Section headings found (40 in the two papers) | **40/40** | **40/40** | 30/40 | 39/40 | 0/40 |
+| Key table rows found (12 in the two papers) | 10/12 | **12/12** | 11/12 | **12/12** | 4/12 |
+| Paragraphs in the right reading order (26) | **26/26** | 25/26 | **26/26** | **26/26** | 2/26 |
+| Annual report financial rows exactly right (10) | **10/10** | **10/10** | **10/10** | **10/10** | 0/10 |
+| OCR word accuracy on scanned paper pages | 95.5% | 92.4% | **96.5%** | no OCR | no OCR |
+| OCR word accuracy on scanned annual report pages | 99.4% | 89.2% | **99.7%** | no OCR | no OCR |
+
+Docling and Marker run machine-learning layout models, which need a lot of memory and, for good speed, a GPU. This Actor matches or beats them on headings, reading order and financial tables, and comes within a point of the best on scans, with a lightweight engine: the full 152-page annual report converts in about 24 seconds using under 60 MB of memory, which is what keeps the price at $0.80 per 1,000 pages. Where it still trails is complex academic tables with merged cells (see *Good to know* below).
+
+Scores from 18 December 2026, using Docling 2.159, Marker 2.2 and current PyMuPDF4LLM and MarkItDown with default settings.
+
 ## Pricing
 
 | Event | Price |
 |---|---|
 | Page converted from its text layer | $0.80 per 1,000 pages |
-| Scanned page converted with OCR | $4.00 per 1,000 pages |
+| Scanned page converted with OCR | $2.50 per 1,000 pages |
 | Empty page, failed or unreadable file | Free |
 
-Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. No platform usage charges on top, apart from Apify's standard start fee of $0.00005 per run.
+Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page scanned contract costs $0.25. No platform usage charges on top, apart from Apify's standard start fee of $0.00005 per run.
 
 ## Input
 

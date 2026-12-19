@@ -47,7 +47,7 @@ In Apify Console, open the Actor's monetization settings, choose **Pay per event
 | Event name (must match the code) | Title shown to users | Price |
 |---|---|---|
 | `page-text` | Page converted from text layer | $0.0008 |
-| `page-ocr` | Scanned page converted with OCR | $0.004 |
+| `page-ocr` | Scanned page converted with OCR | $0.0025 |
 
 - Keep Apify's built-in `apify-actor-start` event: it covers the first 5 seconds of compute on each run.
 - **Remove or zero out `apify-default-dataset-item`**. Otherwise users get billed again for every output row on top of the page events.

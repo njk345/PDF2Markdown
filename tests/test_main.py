@@ -62,11 +62,11 @@ def test_pages_mode_bills_only_converted_pages():
 def test_spending_limit_stops_cleanly():
     # Budget for exactly 2 text pages: output must stop at 2 paid pages, never more.
     a = run({"urls": ["https://example.com/report.pdf", "https://example.com/scan.pdf"], "maxConcurrency": 1},
-            limit_usd=0.0012)
+            limit_usd=0.0016)
     pages = [i for i in a.dataset if "page" in i]
     assert len(pages) == 2
     assert sum(n for _, n in a.charges) == 2
-    assert a.spent_usd <= 0.0012 + 1e-12
+    assert a.spent_usd <= 0.0016 + 1e-12
     assert a.kv["SUMMARY"]["stoppedAtSpendingLimit"]
 
 
