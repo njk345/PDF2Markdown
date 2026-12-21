@@ -1,0 +1,52 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "url": { "type": "string", "description": "The PDF link this row came from." },
+      "fileName": { "type": "string", "description": "File name taken from the URL." },
+      "pageCount": { "type": "integer", "description": "Total pages in the PDF." },
+      "page": { "type": "integer", "description": "Page number (pages mode)." },
+      "method": { "type": "string", "enum": ["text", "ocr", "empty"], "description": "How the page was read: text layer, OCR, or empty (pages mode)." },
+      "markdown": { "type": "string", "description": "The converted Markdown (pages and document modes)." },
+      "tables": { "type": "array", "description": "Each table as rows of cells, when includeTablesJson is on." },
+      "charCount": { "type": "integer", "description": "Length of the Markdown in characters." },
+      "tokenEstimate": { "type": "integer", "description": "Approximate token count of the Markdown or chunk text." },
+      "pagesConverted": { "type": "integer", "description": "Pages converted (document mode)." },
+      "methods": { "type": "object", "description": "Pages read by text layer, OCR or found empty (document mode)." },
+      "metadata": { "type": "object", "description": "PDF metadata such as title and author (document mode)." },
+      "chunkIndex": { "type": "integer", "description": "Position of this chunk, from 0 (chunks mode)." },
+      "chunkCount": { "type": "integer", "description": "Chunks made from this PDF (chunks mode)." },
+      "pageStart": { "type": "integer", "description": "First page the chunk covers (chunks mode)." },
+      "pageEnd": { "type": "integer", "description": "Last page the chunk covers (chunks mode)." },
+      "headings": { "type": "array", "items": { "type": "string" }, "description": "Heading path above the chunk (chunks mode)." },
+      "text": { "type": "string", "description": "Chunk text in Markdown (chunks mode)." },
+      "errorCode": { "type": "string", "description": "Set on free rows for files that could not be converted." },
+      "error": { "type": "string", "description": "Plain-English reason the file could not be converted." }
+    },
+    "required": ["url"]
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": {
+        "fields": ["fileName", "page", "method", "chunkIndex", "markdown", "text", "tokenEstimate", "errorCode", "url"]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "fileName": { "label": "File", "format": "text" },
+          "page": { "label": "Page", "format": "number" },
+          "method": { "label": "Method", "format": "text" },
+          "chunkIndex": { "label": "Chunk", "format": "number" },
+          "markdown": { "label": "Markdown", "format": "text" },
+          "text": { "label": "Chunk text", "format": "text" },
+          "tokenEstimate": { "label": "Tokens", "format": "number" },
+          "errorCode": { "label": "Error", "format": "text" },
+          "url": { "label": "PDF link", "format": "link" }
+        }
+      }
+    }
+  }
+}
