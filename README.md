@@ -14,6 +14,7 @@ Most PDF extractors dump raw text: columns mixed together, page headers repeated
 - **Math that reads right**: symbols stay on their line, and superscripts and subscripts are marked (`10^20`, `d_model`).
 - **Lists kept as lists**, with words that were hyphenated across lines joined back together (while real hyphens, as in `English-to-German`, stay). Table-of-contents dot leaders are cleaned up.
 - **OCR for scanned pages** (Tesseract), switched on automatically only for image pages with no text layer. Scans are straightened and despeckled first, and OCR'd pages get the same headings, tables and header/footer cleanup as text pages.
+- **Accurate mode for hard pages** (optional): set `accuracy` to `auto` and pages with tables, or with a table caption the fast engine couldn't turn into a table, plus scanned pages, are re-converted with the [Docling](https://github.com/docling-project/docling) layout and table models. Every other page stays on the fast engine and the fast price.
 - **RAG-ready chunks** that follow sections, carry their heading path and page numbers, and split long tables by row with the header repeated.
 - **Spending limits respected**: set a max cost per run and the Actor stops cleanly before going over it.
 
@@ -40,7 +41,10 @@ Scores from 18 December 2026, using Docling 2.159, Marker 2.2 and current PyMuPD
 |---|---|
 | Page converted from its text layer | $0.80 per 1,000 pages |
 | Scanned page converted with OCR | $2.50 per 1,000 pages |
+| Page converted with layout models (`accuracy` `auto` or `accurate`) | $6.00 per 1,000 pages |
 | Empty page, failed or unreadable file | Free |
+
+Each page is charged once, at the rate of the engine that produced it. In `auto` mode only the pages sent to the layout models cost $6.00 per 1,000; the rest stay at $0.80.
 
 Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page scanned contract costs $0.25. No platform usage charges on top, apart from Apify's standard start fee of $0.00005 per run.
 
@@ -60,6 +64,7 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page
 |---|---|
 | `urls` | Direct PDF links: public URLs, presigned S3/GCS links or Apify key-value store record URLs. |
 | `outputMode` | `pages` (one row per page), `document` (one row per PDF) or `chunks` (ready-to-embed RAG chunks). |
+| `accuracy` | `fast` (default, cheapest), `auto` (layout models only on pages with tables, missed tables or scans) or `accurate` (layout models on every page). Model pages take about 2 to 3 seconds each; give the run 8 GB of memory or more (with under 4 GB the run falls back to `fast`). |
 | `ocr` | `auto` (scanned pages only), `off`, or `force` (every page, for PDFs whose text layer is garbage). |
 | `ocrLanguages` | Tesseract codes joined with `+`, e.g. `eng+fra`. Included: eng, spa, fra, deu, ita, por. |
 | `pages` | Page selection for every PDF, e.g. `1-3, 7, 10-`. |
@@ -102,6 +107,8 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page
 }
 ```
 
+`method` says which engine produced the page: `text`, `ocr`, `accurate` (layout models) or `empty`.
+
 Files that fail come back as a free row with `errorCode` (`DOWNLOAD_FAILED`, `NOT_A_PDF`, `TOO_LARGE`, `ENCRYPTED`, `CORRUPT_PDF`, `OUT_OF_MEMORY`) and a plain-English `error`. A run summary is saved to the key-value store as `SUMMARY`.
 
 ## Use it from code or an AI agent
@@ -122,7 +129,8 @@ It also works as a tool for AI agents through Apify's MCP server: an agent hands
 
 ## Good to know
 
-- **Complex tables** (merged cells, nested brackets, tables inside figures) can come out with cells shifted or merged.
+- **Complex tables** (merged cells, nested brackets, tables inside figures) can come out with cells shifted or merged in `fast` mode. `accuracy: auto` fixes most of them.
+- **Accurate mode is slower**: about 2 to 3 seconds per model page and about 2.5 GB of memory per worker, against a fraction of a second and under 60 MB in fast mode.
 - **Math formulas** come out as plain text with `^` and `_` marks, not LaTeX.
 - **Dot leaders on scans** (a scanned table of contents) can confuse OCR.
 - **Password-protected PDFs** are skipped (free).

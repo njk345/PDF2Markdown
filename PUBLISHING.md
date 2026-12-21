@@ -48,6 +48,7 @@ In Apify Console, open the Actor's monetization settings, choose **Pay per event
 |---|---|---|
 | `page-text` | Page converted from text layer | $0.0008 |
 | `page-ocr` | Scanned page converted with OCR | $0.0025 |
+| `page-accurate` | Page converted with layout models | $0.006 |
 
 - Keep Apify's built-in `apify-actor-start` event: it covers the first 5 seconds of compute on each run.
 - **Remove or zero out `apify-default-dataset-item`**. Otherwise users get billed again for every output row on top of the page events.
@@ -58,7 +59,7 @@ Pricing changes take effect after a notice period, so pick prices you're comfort
 
 ## 5. Run settings
 
-`.actor/actor.json` already sets the default memory to **2048 MB** and the timeout to **3600 seconds**. Check they came through in the Actor's settings after the first push. Apify gives about one CPU core per 4 GB of memory, so bigger batches run faster with more memory. The Actor uses about one worker per 2 GB.
+`.actor/actor.json` already sets the default memory to **2048 MB** and the timeout to **3600 seconds**. Check they came through in the Actor's settings after the first push. Apify gives about one CPU core per 4 GB of memory, so bigger batches run faster with more memory. The Actor uses about one worker per 2 GB. In `accuracy` `auto` or `accurate` it uses one worker per 8 GB, since Docling's models need about 2.5 GB each; runs with less than 4 GB fall back to fast mode with a warning in the log.
 
 ## 6. Publish to the Store
 

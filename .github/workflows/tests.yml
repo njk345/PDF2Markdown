@@ -27,3 +27,35 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q tests
+
+  benchmark:
+    # Converts real PDFs (two arXiv papers, Berkshire's 2023 annual report, degraded scans)
+    # and fails if headings, tables, reading order or OCR accuracy drop below benchmarks/bench.py's thresholds.
+    runs-on: ubuntu-latest
+    env:
+      OMP_THREAD_LIMIT: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install Tesseract
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: .benchmark-cache
+          key: benchmark-pdfs-v1
+
+      - name: Run benchmark
+        run: python benchmarks/bench.py --cache .benchmark-cache

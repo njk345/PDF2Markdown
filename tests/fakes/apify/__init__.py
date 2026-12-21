@@ -40,7 +40,7 @@ class _Actor:
         self.input = actor_input or {}
         self.ppe = ppe
         self.limit_usd = limit_usd
-        self.prices = prices or {"page-text": 0.0008, "page-ocr": 0.0025}
+        self.prices = prices or {"page-text": 0.0008, "page-ocr": 0.0025, "page-accurate": 0.006}
         self.spent_usd = 0.0
         self.charges = []  # (event, count)
         self.dataset = []
