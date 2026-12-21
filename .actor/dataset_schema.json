@@ -6,7 +6,8 @@
     "properties": {
       "url": { "type": "string", "description": "The PDF link this row came from." },
       "fileName": { "type": "string", "description": "File name taken from the URL." },
-      "pageCount": { "type": "integer", "description": "Total pages in the PDF." },
+      "fileType": { "type": "string", "enum": ["pdf", "docx", "pptx", "html", "image"], "description": "Detected file type." },
+      "pageCount": { "type": "integer", "description": "Total pages in the file (a slide is a page; Word and HTML files are split into pages of about 3,000 characters)." },
       "page": { "type": "integer", "description": "Page number (pages mode)." },
       "method": { "type": "string", "enum": ["text", "ocr", "accurate", "empty"], "description": "How the page was read: text layer, OCR, Docling layout models (accurate), or empty (pages mode)." },
       "markdown": { "type": "string", "description": "The converted Markdown (pages and document modes)." },
@@ -44,7 +45,7 @@
           "text": { "label": "Chunk text", "format": "text" },
           "tokenEstimate": { "label": "Tokens", "format": "number" },
           "errorCode": { "label": "Error", "format": "text" },
-          "url": { "label": "PDF link", "format": "link" }
+          "url": { "label": "Link", "format": "link" }
         }
       }
     }

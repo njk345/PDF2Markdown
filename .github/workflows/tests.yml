@@ -59,3 +59,36 @@ jobs:
 
       - name: Run benchmark
         run: python benchmarks/bench.py --cache .benchmark-cache
+
+  docling:
+    # Tests that need the real Docling package: Word/PowerPoint/HTML conversion and accurate mode.
+    runs-on: ubuntu-latest
+    env:
+      OMP_THREAD_LIMIT: "1"
+      HF_HUB_DISABLE_XET: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install Tesseract and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r requirements-accurate.txt \
+            pytest reportlab pypdf python-docx python-pptx
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: docling-models-2.159.1
+
+      - name: Run Docling tests
+        run: python -m pytest -q tests/test_formats.py tests/test_accurate.py

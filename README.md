@@ -1,6 +1,6 @@
 # PDF to Markdown Pro: Tables, OCR & RAG Chunks
 
-Turn PDF links into clean, structured Markdown that LLMs and RAG pipelines can actually use. **You only pay for pages that convert.** Empty pages, failed downloads and unreadable files are free.
+Turn PDFs, Word and PowerPoint files, web pages and scanned images into clean, structured Markdown that LLMs and RAG pipelines can actually use. **You only pay for pages that convert.** Paste links or upload files. Empty pages, failed downloads and unreadable files are free.
 
 ## Why this one
 
@@ -16,6 +16,7 @@ Most PDF extractors dump raw text: columns mixed together, page headers repeated
 - **OCR for scanned pages** (Tesseract), switched on automatically only for image pages with no text layer. Scans are straightened and despeckled first, and OCR'd pages get the same headings, tables and header/footer cleanup as text pages.
 - **Accurate mode for hard pages** (optional): set `accuracy` to `auto` and pages with tables, or with a table caption the fast engine couldn't turn into a table, plus scanned pages, are re-converted with the [Docling](https://github.com/docling-project/docling) layout and table models. Every other page stays on the fast engine and the fast price.
 - **RAG-ready chunks** that follow sections, carry their heading path and page numbers, and split long tables by row with the header repeated.
+- **More than PDFs**: Word (`.docx`), PowerPoint (`.pptx`) and HTML files keep their headings, lists and tables. Images (PNG, JPEG, TIFF, BMP, WebP) go through the same OCR as scanned PDFs. The type is detected from the file itself, not the link.
 - **Spending limits respected**: set a max cost per run and the Actor stops cleanly before going over it.
 
 ## How it compares
@@ -44,6 +45,8 @@ Scores from 18 December 2026, using Docling 2.159, Marker 2.2 and current PyMuPD
 | Page converted with layout models (`accuracy` `auto` or `accurate`) | $6.00 per 1,000 pages |
 | Empty page, failed or unreadable file | Free |
 
+Word, PowerPoint and HTML pages are billed as text pages ($0.80 per 1,000). A slide is one page. Word and HTML files have no fixed pages, so they're split into pages of up to 3,000 characters (about one printed page), always between paragraphs, tables or list items. An image is billed like a scanned page.
+
 Each page is charged once, at the rate of the engine that produced it. In `auto` mode only the pages sent to the layout models cost $6.00 per 1,000; the rest stay at $0.80.
 
 Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page scanned contract costs $0.25. No platform usage charges on top, apart from Apify's standard start fee of $0.00005 per run.
@@ -62,7 +65,8 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page
 
 | Field | What it does |
 |---|---|
-| `urls` | Direct PDF links: public URLs, presigned S3/GCS links or Apify key-value store record URLs. |
+| `urls` | Direct links to PDF, Word (`.docx`), PowerPoint (`.pptx`), HTML or image files: public URLs, presigned S3/GCS links or Apify key-value store record URLs. |
+| `files` | Files uploaded from your computer in the input form, in the same formats. Converted along with `urls`. |
 | `outputMode` | `pages` (one row per page), `document` (one row per PDF) or `chunks` (ready-to-embed RAG chunks). |
 | `accuracy` | `fast` (default, cheapest), `auto` (layout models only on pages with tables, missed tables or scans) or `accurate` (layout models on every page). Model pages take about 3 to 5 seconds each; give the run 8 GB of memory or more (with under 4 GB the run falls back to `fast`). |
 | `ocr` | `auto` (scanned pages only), `off`, or `force` (every page, for PDFs whose text layer is garbage). |
@@ -82,6 +86,7 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page
 {
   "url": "https://example.com/annual-report.pdf",
   "fileName": "annual-report.pdf",
+  "fileType": "pdf",
   "pageCount": 4,
   "page": 2,
   "method": "text",
@@ -109,7 +114,7 @@ Examples: a 20-page report costs $0.016. 1,000 ten-page PDFs cost $8. A 100-page
 
 `method` says which engine produced the page: `text`, `ocr`, `accurate` (layout models) or `empty`.
 
-Files that fail come back as a free row with `errorCode` (`DOWNLOAD_FAILED`, `NOT_A_PDF`, `TOO_LARGE`, `ENCRYPTED`, `CORRUPT_PDF`, `OUT_OF_MEMORY`) and a plain-English `error`. A run summary is saved to the key-value store as `SUMMARY`.
+Files that fail come back as a free row with `errorCode` (`DOWNLOAD_FAILED`, `UNSUPPORTED_FORMAT`, `TOO_LARGE`, `ENCRYPTED`, `CORRUPT_PDF`, `CORRUPT_FILE`, `OUT_OF_MEMORY`) and a plain-English `error`. A run summary is saved to the key-value store as `SUMMARY`.
 
 ## Use it from code or an AI agent
 
@@ -134,4 +139,4 @@ It also works as a tool for AI agents through Apify's MCP server: an agent hands
 - **Math formulas** come out as plain text with `^` and `_` marks, not LaTeX.
 - **Dot leaders on scans** (a scanned table of contents) can confuse OCR.
 - **Password-protected PDFs** are skipped (free).
-- Only PDFs: for Word, PowerPoint or web pages use a converter built for those formats.
+- **Old Office formats** (`.doc`, `.ppt`), spreadsheets and e-books aren't read yet; save them as PDF or `.docx`/`.pptx` first. HTML is read as one page as served: pages that build their content with JavaScript come out thin.
