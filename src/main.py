@@ -20,8 +20,9 @@ import httpx
 from apify import Actor
 
 from .chunking import chunk_pages, estimate_tokens
-from .download import DownloadError, download_pdf, file_name_from_url
-from .extract import ConvertOptions, DocumentResult, PdfError, convert_pdf
+from .download import DownloadError, download_file, file_name_from_url
+from .extract import ConvertOptions, DocumentResult, PdfError
+from .formats import convert_document, file_type
 
 EVENT_FOR_METHOD = {"text": "page-text", "ocr": "page-ocr", "accurate": "page-accurate"}
 METHOD_SUMMARY_KEY = {"text": "pagesText", "ocr": "pagesOcr", "accurate": "pagesAccurate"}
@@ -71,7 +72,7 @@ class Budget:
 
 def read_input(raw: dict) -> dict:
     urls = []
-    for u in raw.get("urls") or []:
+    for u in [*(raw.get("urls") or []), *(raw.get("files") or [])]:
         u = (u.get("url") if isinstance(u, dict) else u) or ""
         u = u.strip()
         if u and u not in urls:
@@ -101,8 +102,8 @@ def read_input(raw: dict) -> dict:
     }
 
 
-def build_items(url: str, doc: DocumentResult, pages, cfg: dict) -> list[dict]:
-    base = {"url": url, "fileName": file_name_from_url(url), "pageCount": doc.page_count}
+def build_items(url: str, doc: DocumentResult, pages, cfg: dict, ftype: str = "pdf") -> list[dict]:
+    base = {"url": url, "fileName": file_name_from_url(url), "fileType": ftype, "pageCount": doc.page_count}
     if doc.metadata.get("title"):
         base["title"] = doc.metadata["title"]
 
@@ -187,7 +188,7 @@ async def main() -> None:
     async with Actor:
         cfg = read_input(await Actor.get_input() or {})
         if not cfg["urls"]:
-            await Actor.fail(status_message="Add at least one PDF URL in the 'urls' input.")
+            await Actor.fail(status_message="Add at least one document URL in 'urls' or upload a file in 'files'.")
             return
 
         budget = Budget()
@@ -200,7 +201,7 @@ async def main() -> None:
         workers = worker_count(cfg["concurrency"], cfg["accuracy"])
         if cfg["accuracy"] != "fast":
             os.environ.setdefault("DOCLING_THREADS", str(docling_threads(workers)))  # inherited by workers
-        Actor.log.info(f"Converting {len(cfg['urls'])} PDF(s) with {workers} worker(s), mode={cfg['mode']}, "
+        Actor.log.info(f"Converting {len(cfg['urls'])} file(s) with {workers} worker(s), mode={cfg['mode']}, "
                        f"ocr={cfg['ocr']}, accuracy={cfg['accuracy']}")
 
         semaphore = asyncio.Semaphore(workers)
@@ -213,7 +214,7 @@ async def main() -> None:
                     budget.exhausted = True
                     return
                 try:
-                    path = await download_pdf(client, url, cfg["max_bytes"], tmp_dir)
+                    path = await download_file(client, url, cfg["max_bytes"], tmp_dir)
                 except DownloadError as exc:
                     await Actor.push_data(error_item(url, exc.code, str(exc)))
                     summary["pdfsFailed"] += 1
@@ -223,7 +224,7 @@ async def main() -> None:
                     max_pages = cfg["max_pages"] if left == math.inf else max(1, min(cfg["max_pages"], int(left)))
                     opts = ConvertOptions(ocr=cfg["ocr"], ocr_languages=cfg["ocr_languages"],
                                           pages=cfg["pages"], max_pages=max_pages, accuracy=cfg["accuracy"])
-                    doc = await pool.run(convert_pdf, path, opts)
+                    doc = await pool.run(convert_document, path, opts)
                 except PdfError as exc:
                     await Actor.push_data(error_item(url, exc.code, str(exc)))
                     summary["pdfsFailed"] += 1
@@ -247,14 +248,14 @@ async def main() -> None:
                     pages = await budget.charge(doc.pages)
                     if not pages:
                         return
-                    await Actor.push_data(build_items(url, doc, pages, cfg))
+                    await Actor.push_data(build_items(url, doc, pages, cfg, file_type(path)))
                     summary["pdfsConverted"] += 1
                     for p in pages:
                         key = METHOD_SUMMARY_KEY.get(p.method, "pagesEmpty")
                         summary[key] += 1
                     done = summary["pdfsConverted"] + summary["pdfsFailed"]
                     await Actor.set_status_message(
-                        f"{done}/{len(cfg['urls'])} PDFs done, "
+                        f"{done}/{len(cfg['urls'])} files done, "
                         f"{summary['pagesText'] + summary['pagesOcr'] + summary['pagesAccurate']} pages converted"
                     )
 
@@ -268,7 +269,7 @@ async def main() -> None:
 
         summary["stoppedAtSpendingLimit"] = budget.exhausted
         await Actor.set_value("SUMMARY", summary)
-        msg = (f"Done: {summary['pdfsConverted']} PDFs converted, {summary['pdfsFailed']} failed, "
+        msg = (f"Done: {summary['pdfsConverted']} files converted, {summary['pdfsFailed']} failed, "
                f"{summary['pagesText']} text pages, {summary['pagesOcr']} OCR pages, "
                f"{summary['pagesAccurate']} accurate pages.")
         if budget.exhausted:

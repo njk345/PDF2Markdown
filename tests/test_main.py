@@ -25,13 +25,13 @@ URLS = {
 async def fake_download(client, url, max_bytes, dest_dir):
     if url not in URLS:
         raise DownloadError("DOWNLOAD_FAILED", "The server answered HTTP 404.")
-    fd, path = tempfile.mkstemp(suffix=".pdf", dir=dest_dir)
+    fd, path = tempfile.mkstemp(suffix=os.path.splitext(URLS[url])[1], dir=dest_dir)
     os.close(fd)
     shutil.copy(URLS[url], path)
     return path
 
 
-actor_main.download_pdf = fake_download
+actor_main.download_file = fake_download
 
 
 def run(actor_input, **kwargs):
@@ -87,7 +87,7 @@ def test_no_ppe_means_no_charges_and_empty_input_fails():
     a = run({"urls": ["https://example.com/report.pdf"]}, ppe=False)
     assert a.charges == [] and len(a.dataset) == 4
     a = run({"urls": []})
-    assert a.failed and "PDF URL" in a.failed
+    assert a.failed and "document URL" in a.failed
 
 
 def test_pdf_sniffing():
@@ -116,3 +116,21 @@ def test_worker_pool_recovers_after_a_crash():
             pool.shutdown()
 
     assert asyncio.run(go()) == 1024
+
+
+def test_uploaded_image_is_ocrd_and_billed_as_ocr(tmp_path):
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(FIX["scanned"])
+    png = str(tmp_path / "scan.png")
+    pdf[0].render(scale=1).to_pil().save(png)
+    pdf.close()
+    upload = "https://api.apify.com/v2/key-value-stores/abc/records/scan-upload"
+    URLS[upload] = png
+    try:
+        a = run({"files": [upload]})
+    finally:
+        del URLS[upload]
+    (item,) = a.dataset
+    assert item["fileType"] == "image" and item["method"] == "ocr"
+    assert a.charges == [("page-ocr", 1)]

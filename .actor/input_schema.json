@@ -1,15 +1,21 @@
 {
   "title": "PDF to Markdown Pro input",
-  "description": "Paste PDF links, pick an output mode, and run. You only pay for pages that convert.",
+  "description": "Paste links or upload files (PDF, Word, PowerPoint, HTML or images), pick an output mode, and run. You only pay for pages that convert.",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
     "urls": {
-      "title": "PDF URLs",
+      "title": "Document URLs",
       "type": "array",
-      "description": "Direct PDF links: public URLs, presigned S3/GCS links or Apify key-value store record URLs.",
+      "description": "Direct links to PDF, Word (.docx), PowerPoint (.pptx), HTML or image (PNG, JPEG, TIFF) files: public URLs, presigned S3/GCS links or Apify key-value store record URLs.",
       "editor": "stringList",
       "prefill": ["https://arxiv.org/pdf/1706.03762"]
+    },
+    "files": {
+      "title": "Upload files",
+      "type": "array",
+      "description": "Or upload files from your computer. Same formats as above; converted together with the URLs.",
+      "editor": "fileupload"
     },
     "outputMode": {
       "title": "Output mode",

@@ -91,14 +91,20 @@ def _table_rows(table, doc) -> list[list[str]]:
     return [r + [""] * (width - len(r)) for r in rows]
 
 
-def document_blocks(doc) -> dict[int, list[Block]]:
-    """Turn a DoclingDocument into our Blocks, grouped by 1-based page number."""
+def document_blocks(doc, default_page: int | None = None, title_level: int = 1) -> dict[int, list[Block]]:
+    """Turn a DoclingDocument into our Blocks, grouped by 1-based page number.
+
+    Items without a page (DOCX and HTML have none) go to `default_page`, or are skipped when it is None.
+    """
     out: dict[int, list[Block]] = {}
     for item, _depth in doc.iterate_items():
         prov = getattr(item, "prov", None) or []
-        if not prov:
+        if prov:
+            page_no = prov[0].page_no
+        elif default_page is not None:
+            page_no = default_page
+        else:
             continue
-        page_no = prov[0].page_no
         label = str(getattr(getattr(item, "label", ""), "value", getattr(item, "label", "")))
         block = None
         if label == "table":
@@ -108,7 +114,7 @@ def document_blocks(doc) -> dict[int, list[Block]]:
         elif label in ("title", "section_header"):
             text = _clean(item.text)
             if text:
-                level = 1 if label == "title" else min(_MAX_HEADING_LEVEL, int(getattr(item, "level", 1) or 1) + 1)
+                level = title_level if label == "title" else min(_MAX_HEADING_LEVEL, int(getattr(item, "level", 1) or 1) + 1)
                 block = Block("heading", "#" * level + " " + text, level=level)
         elif label == "list_item":
             text = _clean(item.text)

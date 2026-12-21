@@ -2,7 +2,7 @@
   "actorSpecification": 1,
   "name": "pdf-to-markdown-pro",
   "title": "PDF to Markdown Pro: Tables, OCR & RAG Chunks",
-  "description": "Turn PDF links into clean Markdown for LLMs and RAG: real headings, two-column reading order, tables as Markdown and JSON, OCR for scanned pages, and section-aware chunks. Pay only for pages that convert.",
+  "description": "Turn PDFs, Word, PowerPoint, HTML and scanned images into clean Markdown for LLMs and RAG: real headings, two-column reading order, tables as Markdown and JSON, OCR for scanned pages, and section-aware chunks. Pay only for pages that convert.",
   "version": "0.1",
   "buildTag": "latest",
   "minMemoryMbytes": 1024,
