@@ -21,6 +21,15 @@
       "default": "pages",
       "prefill": "pages"
     },
+    "accuracy": {
+      "title": "Accuracy",
+      "type": "string",
+      "description": "fast: lightweight engine, cheapest. auto: pages with tables, missed tables or scans are re-converted with the Docling layout and table models; other pages stay fast. accurate: every page goes through Docling. Accurate pages cost more and take about 3-5 s each; give the run 8 GB of memory or more (under 4 GB, the run falls back to fast).",
+      "editor": "select",
+      "enum": ["fast", "auto", "accurate"],
+      "enumTitles": ["Fast (cheapest)", "Auto (models only on pages that need them)", "Accurate (models on every page)"],
+      "default": "fast"
+    },
     "ocr": {
       "title": "OCR",
       "type": "string",

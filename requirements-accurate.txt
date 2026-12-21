@@ -1,0 +1,4 @@
+# Accurate mode (Docling layout + TableFormer models). Installed in the Docker image with the
+# CPU-only PyTorch index so the image doesn't carry CUDA libraries:
+#   pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-accurate.txt
+docling==2.159.1

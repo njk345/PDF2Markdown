@@ -19,6 +19,7 @@ Pipeline for one document:
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import statistics
@@ -27,6 +28,8 @@ from dataclasses import dataclass, field
 
 import pdfplumber
 import pypdfium2 as pdfium
+
+log = logging.getLogger(__name__)
 
 # A page with fewer real characters than this, plus an image, is treated as scanned.
 MIN_TEXT_CHARS = 25
@@ -108,6 +111,7 @@ class ConvertOptions:
     ocr_dpi: int = 300
     pages: str | None = None  # e.g. "1-3, 7, 10-"
     max_pages: int = 300
+    accuracy: str = "fast"  # fast | auto | accurate (auto/accurate re-convert pages with Docling)
 
 
 @dataclass
@@ -157,7 +161,26 @@ def convert_pdf(path: str, opts: ConvertOptions | None = None) -> DocumentResult
             if pdfium_doc is not None:
                 pdfium_doc.close()
 
+    if opts.accuracy in ("auto", "accurate"):
+        pages = _upgrade_pages(path, pages, opts)
     return DocumentResult(page_count=page_count, pages=pages, metadata=metadata)
+
+
+def _upgrade_pages(path: str, pages: list[PageResult], opts: ConvertOptions) -> list[PageResult]:
+    """Send the pages that need it through Docling. Any failure keeps the fast-pass pages."""
+    from . import accurate  # lazy: loads torch and Docling only when asked for
+
+    if opts.accuracy == "accurate":
+        targets = [p.page for p in pages if p.method != "empty"]
+    else:
+        targets = [p.page for p in pages if accurate.wants_accurate(p)]
+    if not targets:
+        return pages
+    try:
+        return accurate.convert_pages(path, pages, targets, opts.ocr_languages)
+    except Exception:
+        log.exception("Accurate conversion failed; keeping the fast-mode result for this PDF.")
+        return pages
 
 
 def parse_page_selection(spec: str | None, page_count: int) -> list[int]:

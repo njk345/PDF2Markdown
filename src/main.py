@@ -3,6 +3,7 @@
 Billing (pay per event), charged only for pages that produced content:
   page-text  a page converted from its text layer
   page-ocr   a scanned page converted with OCR
+  page-accurate  a page re-converted with the Docling layout and table models (accuracy auto/accurate)
 Empty pages, failed downloads and unreadable files are free.
 """
 from __future__ import annotations
@@ -22,8 +23,10 @@ from .chunking import chunk_pages, estimate_tokens
 from .download import DownloadError, download_pdf, file_name_from_url
 from .extract import ConvertOptions, DocumentResult, PdfError, convert_pdf
 
-EVENT_FOR_METHOD = {"text": "page-text", "ocr": "page-ocr"}
+EVENT_FOR_METHOD = {"text": "page-text", "ocr": "page-ocr", "accurate": "page-accurate"}
+METHOD_SUMMARY_KEY = {"text": "pagesText", "ocr": "pagesOcr", "accurate": "pagesAccurate"}
 CHEAPEST_EVENT = "page-text"
+MIN_ACCURATE_MEMORY_MB = 4096  # Docling peaks at about 2.6 GB per worker
 
 
 class Budget:
@@ -79,8 +82,12 @@ def read_input(raw: dict) -> dict:
     ocr = raw.get("ocr") or "auto"
     if ocr not in ("auto", "off", "force"):
         ocr = "auto"
+    accuracy = raw.get("accuracy") or "fast"
+    if accuracy not in ("fast", "auto", "accurate"):
+        accuracy = "fast"
     return {
         "urls": urls,
+        "accuracy": accuracy,
         "mode": mode,
         "ocr": ocr,
         "ocr_languages": (raw.get("ocrLanguages") or "eng").replace(",", "+").replace(" ", ""),
@@ -116,7 +123,7 @@ def build_items(url: str, doc: DocumentResult, pages, cfg: dict) -> list[dict]:
         md = "\n\n".join(f"<!-- page {p.page} -->\n\n{p.markdown}" if p.markdown else f"<!-- page {p.page} -->" for p in pages)
         item = {**base, "pagesConverted": len(pages), "markdown": md, "charCount": len(md),
                 "tokenEstimate": estimate_tokens(md), "metadata": doc.metadata,
-                "methods": {m: sum(1 for p in pages if p.method == m) for m in ("text", "ocr", "empty")}}
+                "methods": {m: sum(1 for p in pages if p.method == m) for m in ("text", "ocr", "accurate", "empty")}}
         if cfg["tables_json"]:
             item["tables"] = [{"page": p.page, "rows": rows} for p in pages for rows in p.tables]
         return [item]
@@ -155,12 +162,25 @@ class WorkerPool:
         self.pool.shutdown(wait=True)
 
 
-def worker_count(requested: int) -> int:
+def memory_mb() -> int:
+    return int(os.environ.get("ACTOR_MEMORY_MBYTES") or os.environ.get("APIFY_MEMORY_MBYTES") or 2048)
+
+
+def worker_count(requested: int, accuracy: str = "fast") -> int:
     if requested > 0:
         return min(requested, 16)
+    mem = memory_mb()
+    if accuracy != "fast":
+        # Docling's models need about 2.5 GB per worker; give each one 8 GB (2 CPU cores on Apify).
+        return max(1, min(8, mem // 8192))
     # Apify gives one CPU core per 4 GB of memory; use about one worker per 2 GB.
-    mem = int(os.environ.get("ACTOR_MEMORY_MBYTES") or os.environ.get("APIFY_MEMORY_MBYTES") or 2048)
     return max(1, min(8, mem // 2048))
+
+
+def docling_threads(workers: int) -> int:
+    """Torch threads per worker: share the run's CPU cores (one per 4 GB on Apify) between workers."""
+    cores = max(1, memory_mb() // 4096)
+    return max(1, cores // max(1, workers))
 
 
 async def main() -> None:
@@ -172,9 +192,16 @@ async def main() -> None:
 
         budget = Budget()
         summary = {"pdfsRequested": len(cfg["urls"]), "pdfsConverted": 0, "pdfsFailed": 0,
-                   "pagesText": 0, "pagesOcr": 0, "pagesEmpty": 0, "stoppedAtSpendingLimit": False}
-        workers = worker_count(cfg["concurrency"])
-        Actor.log.info(f"Converting {len(cfg['urls'])} PDF(s) with {workers} worker(s), mode={cfg['mode']}, ocr={cfg['ocr']}")
+                   "pagesText": 0, "pagesOcr": 0, "pagesAccurate": 0, "pagesEmpty": 0, "stoppedAtSpendingLimit": False}
+        if cfg["accuracy"] != "fast" and memory_mb() < MIN_ACCURATE_MEMORY_MB:
+            Actor.log.warning(f"accuracy={cfg['accuracy']} needs at least {MIN_ACCURATE_MEMORY_MB // 1024} GB of memory "
+                              f"(8 GB or more recommended); this run has {memory_mb()} MB, so it uses fast mode.")
+            cfg["accuracy"] = "fast"
+        workers = worker_count(cfg["concurrency"], cfg["accuracy"])
+        if cfg["accuracy"] != "fast":
+            os.environ.setdefault("DOCLING_THREADS", str(docling_threads(workers)))  # inherited by workers
+        Actor.log.info(f"Converting {len(cfg['urls'])} PDF(s) with {workers} worker(s), mode={cfg['mode']}, "
+                       f"ocr={cfg['ocr']}, accuracy={cfg['accuracy']}")
 
         semaphore = asyncio.Semaphore(workers)
         lock = asyncio.Lock()
@@ -195,7 +222,7 @@ async def main() -> None:
                     left = budget.pages_left()
                     max_pages = cfg["max_pages"] if left == math.inf else max(1, min(cfg["max_pages"], int(left)))
                     opts = ConvertOptions(ocr=cfg["ocr"], ocr_languages=cfg["ocr_languages"],
-                                          pages=cfg["pages"], max_pages=max_pages)
+                                          pages=cfg["pages"], max_pages=max_pages, accuracy=cfg["accuracy"])
                     doc = await pool.run(convert_pdf, path, opts)
                 except PdfError as exc:
                     await Actor.push_data(error_item(url, exc.code, str(exc)))
@@ -223,11 +250,12 @@ async def main() -> None:
                     await Actor.push_data(build_items(url, doc, pages, cfg))
                     summary["pdfsConverted"] += 1
                     for p in pages:
-                        key = {"text": "pagesText", "ocr": "pagesOcr"}.get(p.method, "pagesEmpty")
+                        key = METHOD_SUMMARY_KEY.get(p.method, "pagesEmpty")
                         summary[key] += 1
                     done = summary["pdfsConverted"] + summary["pdfsFailed"]
                     await Actor.set_status_message(
-                        f"{done}/{len(cfg['urls'])} PDFs done, {summary['pagesText'] + summary['pagesOcr']} pages converted"
+                        f"{done}/{len(cfg['urls'])} PDFs done, "
+                        f"{summary['pagesText'] + summary['pagesOcr'] + summary['pagesAccurate']} pages converted"
                     )
 
         timeout = httpx.Timeout(60.0, connect=15.0)
@@ -241,7 +269,8 @@ async def main() -> None:
         summary["stoppedAtSpendingLimit"] = budget.exhausted
         await Actor.set_value("SUMMARY", summary)
         msg = (f"Done: {summary['pdfsConverted']} PDFs converted, {summary['pdfsFailed']} failed, "
-               f"{summary['pagesText']} text pages, {summary['pagesOcr']} OCR pages.")
+               f"{summary['pagesText']} text pages, {summary['pagesOcr']} OCR pages, "
+               f"{summary['pagesAccurate']} accurate pages.")
         if budget.exhausted:
             msg += " Stopped at your spending limit."
         Actor.log.info(msg)
