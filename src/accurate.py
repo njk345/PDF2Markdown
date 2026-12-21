@@ -1,7 +1,7 @@
 """Accurate mode: re-convert selected pages with Docling's layout and table models.
 
 Docling (MIT licence) runs a layout model and TableFormer on CPU. It is much slower and
-heavier than the heuristic engine in extract.py (about 2-3 s and 2.5 GB per worker), so the
+heavier than the heuristic engine in extract.py (about 3-5 s per page on 2 cores and 2.5 GB per worker), so the
 Actor only sends it the pages that need it: in `auto` mode, pages with tables, table captions
 the fast pass couldn't turn into a table, and scanned pages.
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 
 from .extract import Block, PageResult, _table_markdown
 
@@ -59,6 +60,11 @@ def _converter(ocr: bool, languages: str):
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     opts = PdfPipelineOptions(do_table_structure=True, do_ocr=ocr)
+    # TableFormer's fast mode halves the time on table-heavy pages and scored the same as its
+    # accurate mode on our benchmark; DOCLING_TABLE_MODE=accurate switches back.
+    from docling.datamodel.pipeline_options import TableFormerMode
+    accurate_tables = os.environ.get("DOCLING_TABLE_MODE", "").lower() == "accurate"
+    opts.table_structure_options.mode = TableFormerMode.ACCURATE if accurate_tables else TableFormerMode.FAST
     opts.heading_hierarchy_options = HeadingHierarchyOptions(enabled=True)
     opts.accelerator_options = AcceleratorOptions(device="cpu", num_threads=int(os.environ.get("DOCLING_THREADS") or 2))
     if os.environ.get("DOCLING_ARTIFACTS_PATH"):
@@ -119,6 +125,23 @@ def document_blocks(doc) -> dict[int, list[Block]]:
     return out
 
 
+def _subset_pdf(path: str, pages: list[int]) -> str:
+    """Write a temporary PDF with just `pages` (1-based), so Docling makes one pass over them."""
+    import pypdfium2 as pdfium
+
+    src = pdfium.PdfDocument(path)
+    out = pdfium.PdfDocument.new()
+    try:
+        out.import_pages(src, [p - 1 for p in pages])
+        fd, tmp = tempfile.mkstemp(suffix=".pdf")
+        os.close(fd)
+        out.save(tmp)
+    finally:
+        out.close()
+        src.close()
+    return tmp
+
+
 def convert_pages(path: str, fast_pages: list[PageResult], targets: list[int], ocr_languages: str) -> list[PageResult]:
     """Re-convert `targets` (1-based page numbers) with Docling and return the merged page list.
 
@@ -128,17 +151,26 @@ def convert_pages(path: str, fast_pages: list[PageResult], targets: list[int], o
     scanned = {n for n in targets if by_number.get(n) and by_number[n].method == "ocr"}
     upgraded: dict[int, list[Block]] = {}
     for ocr in (False, True):
-        group = [n for n in targets if (n in scanned) == ocr]
+        group = sorted(n for n in set(targets) if (n in scanned) == ocr)
         if not group:
             continue
         conv = _converter(ocr, ocr_languages)
-        for start, end in page_ranges(group):
-            result = conv.convert(path, page_range=(start, end), raises_on_error=False)
-            if result.document is None:
-                continue
-            for page_no, blocks in document_blocks(result.document).items():
-                if start <= page_no <= end:
-                    upgraded[page_no] = blocks
+        # One Docling call per group: a single contiguous range as is, otherwise a subset PDF
+        # (Docling's per-call setup costs seconds, so many small ranges would be slow).
+        contiguous = page_ranges(group) == [(group[0], group[-1])]
+        source = path if contiguous else _subset_pdf(path, group)
+        try:
+            page_range = (group[0], group[-1]) if contiguous else (1, len(group))
+            result = conv.convert(source, page_range=page_range, raises_on_error=False)
+        finally:
+            if source != path:
+                os.remove(source)
+        if result.document is None:
+            continue
+        for page_no, blocks in document_blocks(result.document).items():
+            original = page_no if contiguous else (group[page_no - 1] if 1 <= page_no <= len(group) else None)
+            if original in group:
+                upgraded[original] = blocks
 
     merged = []
     for p in fast_pages:

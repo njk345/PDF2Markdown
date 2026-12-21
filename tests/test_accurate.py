@@ -91,6 +91,16 @@ def test_accurate_mode_sends_every_non_empty_page(fake_docling):
     assert calls == [(1, len(doc.pages))]  # one contiguous range, one Docling call
 
 
+def test_scattered_pages_go_through_one_subset_pdf(fake_docling):
+    calls, _ = fake_docling
+    fast = convert_pdf(FIX["report"]).pages
+    merged = accurate.convert_pages(FIX["report"], fast, [1, 3], "eng")
+    assert calls == [(1, 2)]  # pages 1 and 3 as a 2-page subset, one Docling call
+    assert [p.method for p in merged] == ["accurate", "text", "accurate", "text"]
+    assert merged[0].blocks[0].text == "## Docling page 1"
+    assert merged[2].blocks[0].text == "## Docling page 2"  # subset page 2 is original page 3
+
+
 def test_docling_failure_falls_back_to_fast(fake_docling):
     _, state = fake_docling
     state["fail"] = True
