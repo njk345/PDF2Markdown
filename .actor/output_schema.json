@@ -1,0 +1,18 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "PDF to Markdown Pro output",
+  "properties": {
+    "results": {
+      "type": "string",
+      "title": "Results",
+      "description": "Converted Markdown: one row per page, per PDF or per chunk, depending on outputMode. Files that failed come back as free rows with errorCode.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Run summary",
+      "description": "Counts of PDFs converted and failed, and text, OCR and empty pages.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/SUMMARY"
+    }
+  }
+}
